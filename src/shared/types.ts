@@ -31,5 +31,6 @@ export type DesktopApi = {
     imagePath: string,
     metadata: UploadMetadata
   ) => Promise<{ videoId: string }>
+  exportVideo: (audioPath: string, imagePath: string) => Promise<string | null>
   onUploadProgress: (callback: (progress: UploadProgress) => void) => () => void
 }

@@ -8,6 +8,8 @@ const api: DesktopApi = {
   disconnectYoutube: () => ipcRenderer.invoke('youtube:disconnect'),
   uploadVideo: (audioPath, imagePath, metadata) =>
     ipcRenderer.invoke('video:upload', { audioPath, imagePath, metadata }),
+  exportVideo: (audioPath, imagePath) =>
+    ipcRenderer.invoke('video:export', { audioPath, imagePath }),
   onUploadProgress: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, progress: UploadProgress) =>
       callback(progress)

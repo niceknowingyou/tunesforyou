@@ -1,8 +1,12 @@
-# Tunes for You
+# Audio to YouTube
 
-A private, local desktop app for turning a music file and an image into a YouTube video. It accepts MP3, WAV, and FLAC audio, plus GIF, PNG, JPG, and WEBP artwork. GIFs are looped for the length of the audio. The finished video is uploaded as **Private**.
+A Windows desktop utility that combines an audio file and an image into an MP4 video. It accepts MP3, WAV, and FLAC audio, plus GIF, PNG, JPG, and WEBP images. GIFs loop for the duration of the audio. Export the MP4 to disk or upload it to YouTube as **Private**.
 
-The app runs on your computer. It does not host your files or video online; the final video is sent directly to your YouTube account using Google's YouTube Data API.
+Audio and image processing runs locally. The finished video and its metadata are sent to YouTube using Google's YouTube Data API.
+
+## Export
+
+Select an audio file and an image, then choose **Export MP4** and select a save location. You do not need to connect a YouTube account to export.
 
 ## Requirements
 

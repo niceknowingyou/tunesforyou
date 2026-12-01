@@ -4,7 +4,7 @@ import { randomBytes, createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { createReadStream, existsSync } from 'node:fs'
 import { readFileSync } from 'node:fs'
-import { writeFile, unlink, stat } from 'node:fs/promises'
+import { writeFile, unlink, stat, rename } from 'node:fs/promises'
 import path from 'node:path'
 import { google } from 'googleapis'
 import type { OAuth2Client } from 'google-auth-library'
@@ -51,8 +51,8 @@ function createWindow(): void {
     height: 820,
     minWidth: 760,
     minHeight: 700,
-    backgroundColor: '#10110f',
-    title: 'Tunes for You',
+    backgroundColor: '#f5f6f8',
+    title: 'Audio to YouTube',
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -202,15 +202,7 @@ async function getYoutubeStatus(): Promise<YoutubeStatus> {
 
 function validateUpload(request: UploadRequest): void {
   const { audioPath, imagePath, metadata } = request
-  if (!audioPath || !imagePath || !existsSync(audioPath) || !existsSync(imagePath)) {
-    throw new Error('Välj både en ljudfil och en bildfil.')
-  }
-  if (!ALLOWED_AUDIO.includes(path.extname(audioPath).toLowerCase())) {
-    throw new Error('Ljudfilen måste vara MP3, WAV eller FLAC.')
-  }
-  if (!ALLOWED_IMAGES.includes(path.extname(imagePath).toLowerCase())) {
-    throw new Error('Bilden måste vara PNG, JPG, WEBP eller GIF.')
-  }
+  validateMedia(audioPath, imagePath)
   if (!metadata.title.trim() || metadata.title.length > MAX_TITLE_LENGTH) {
     throw new Error(`Titeln måste innehålla 1–${MAX_TITLE_LENGTH} tecken.`)
   }
@@ -219,6 +211,18 @@ function validateUpload(request: UploadRequest): void {
   }
   if (metadata.tags.join(',').length > MAX_TAG_LENGTH) {
     throw new Error(`Taggarna får tillsammans vara högst ${MAX_TAG_LENGTH} tecken.`)
+  }
+}
+
+function validateMedia(audioPath: string, imagePath: string): void {
+  if (!audioPath || !imagePath || !existsSync(audioPath) || !existsSync(imagePath)) {
+    throw new Error('Välj både en ljudfil och en bildfil.')
+  }
+  if (!ALLOWED_AUDIO.includes(path.extname(audioPath).toLowerCase())) {
+    throw new Error('Ljudfilen måste vara MP3, WAV eller FLAC.')
+  }
+  if (!ALLOWED_IMAGES.includes(path.extname(imagePath).toLowerCase())) {
+    throw new Error('Bilden måste vara PNG, JPG, WEBP eller GIF.')
   }
 }
 
@@ -329,7 +333,7 @@ async function uploadToYoutube(
 async function uploadVideo(request: UploadRequest): Promise<{ videoId: string }> {
   validateUpload(request)
   const client = await getYoutubeClient()
-  const outputPath = path.join(app.getPath('temp'), `tunesforyou-${randomBytes(8).toString('hex')}.mp4`)
+  const outputPath = path.join(app.getPath('temp'), `audio-to-youtube-${randomBytes(8).toString('hex')}.mp4`)
   try {
     sendProgress({ phase: 'converting', percent: null, message: 'Skapar MP4-video…' })
     await convertToVideo(request.audioPath, request.imagePath, outputPath)
@@ -339,6 +343,37 @@ async function uploadVideo(request: UploadRequest): Promise<{ videoId: string }>
     return { videoId }
   } finally {
     await unlink(outputPath).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') console.error('Kunde inte ta bort tillfällig videofil:', error)
+    })
+  }
+}
+
+async function exportVideo(audioPath: string, imagePath: string): Promise<string | null> {
+  validateMedia(audioPath, imagePath)
+  const result = await dialog.showSaveDialog(mainWindow!, {
+    title: 'Export MP4',
+    defaultPath: path.join(app.getPath('videos'), `${path.parse(audioPath).name}.mp4`),
+    filters: [{ name: 'MP4 video', extensions: ['mp4'] }]
+  })
+  if (result.canceled || !result.filePath) return null
+
+  const selectedPath = path.parse(result.filePath)
+  const outputPath = selectedPath.ext.toLowerCase() === '.mp4'
+    ? result.filePath
+    : path.join(selectedPath.dir, `${selectedPath.name}.mp4`)
+  const tempPath = path.join(
+    selectedPath.dir,
+    `.${path.parse(outputPath).name}-${randomBytes(8).toString('hex')}.tmp.mp4`
+  )
+
+  try {
+    sendProgress({ phase: 'converting', percent: null, message: 'Creating MP4…' })
+    await convertToVideo(audioPath, imagePath, tempPath)
+    await rename(tempPath, outputPath)
+    sendProgress({ phase: 'converting', percent: 100, message: 'Export complete.' })
+    return outputPath
+  } finally {
+    await unlink(tempPath).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== 'ENOENT') console.error('Kunde inte ta bort tillfällig videofil:', error)
     })
   }
@@ -367,6 +402,8 @@ function registerHandlers(): void {
     })
   })
   ipcMain.handle('video:upload', (_event, request: UploadRequest) => uploadVideo(request))
+  ipcMain.handle('video:export', (_event, request: { audioPath: string; imagePath: string }) =>
+    exportVideo(request.audioPath, request.imagePath))
 }
 
 app.whenReady().then(() => {

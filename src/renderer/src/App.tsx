@@ -16,6 +16,7 @@ function App() {
   const [youtube, setYoutube] = useState<YoutubeStatus>({ connected: false })
   const [progress, setProgress] = useState<UploadProgress | null>(null)
   const [videoId, setVideoId] = useState('')
+  const [exportPath, setExportPath] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -69,6 +70,7 @@ function App() {
     event.preventDefault()
     setError('')
     setVideoId('')
+    setExportPath('')
     if (!audio || !image) {
       setError('Välj en ljudfil och en bild innan du fortsätter.')
       return
@@ -93,29 +95,37 @@ function App() {
     }
   }
 
-  const isUploading = busy && progress !== null
+  const exportFile = async () => {
+    setError('')
+    setVideoId('')
+    setExportPath('')
+    if (!audio || !image) {
+      setError('Välj en ljudfil och en bild innan du fortsätter.')
+      return
+    }
+
+    setBusy(true)
+    setProgress({ phase: 'converting', percent: null, message: 'Creating MP4…' })
+    try {
+      const savedPath = await window.desktop.exportVideo(audio.path, image.path)
+      if (savedPath) setExportPath(savedPath)
+      else setProgress(null)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Export failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const isWorking = busy && progress !== null
 
   return (
     <main className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="#" aria-label="Tunes for You startsida">
-          <span className="brand-mark"><span /><span /><span /><span /></span>
-          <span>tunes<span className="brand-light">for</span>you</span>
-        </a>
-        <div className="local-badge"><span /> LOCAL APP</div>
-      </header>
-
-      <section className="intro">
-        <div className="eyebrow"><span className="eyebrow-line" /> YOUR SOUND, YOUR CHANNEL</div>
-        <h1>Turn a track into<br /><em>a moment.</em></h1>
-        <p>Pair your audio with a still or looping image.<br />We’ll make the video, then send it to YouTube.</p>
-      </section>
-
       <div className="workspace">
         <section className="form-panel">
           <div className="section-heading">
-            <div><span className="step-number">01</span><h2>Build your video</h2></div>
-            <span className="quiet-note">MP3 · WAV · FLAC / GIF · PNG · JPG</span>
+            <h2>Video details</h2>
+            <span className="quiet-note">Audio: MP3, WAV, FLAC · Image: GIF, PNG, JPG, WEBP</span>
           </div>
 
           <form onSubmit={submit}>
@@ -138,87 +148,87 @@ function App() {
 
             <label className="field">
               <span className="field-label">TITLE <span>{title.length}/100</span></span>
-              <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={100} placeholder="Give your track a title" required disabled={busy} />
+              <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={100} placeholder="Video title" required disabled={busy} />
             </label>
 
             <label className="field">
               <span className="field-label">DESCRIPTION <span>{description.length}/5000</span></span>
-              <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={5000} placeholder="Tell people about this track..." rows={4} disabled={busy} />
+              <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={5000} placeholder="Optional" rows={4} disabled={busy} />
             </label>
 
             <label className="field">
               <span className="field-label">TAGS <span>SEPARATE WITH COMMAS</span></span>
-              <input value={tagsText} onChange={(event) => setTagsText(event.target.value)} placeholder="ambient, new music, ..." disabled={busy} />
+              <input value={tagsText} onChange={(event) => setTagsText(event.target.value)} placeholder="tag1, tag2" disabled={busy} />
               {tags.length > 0 && <span className="tag-preview">{tags.slice(0, 8).map((tag) => <span key={tag}>{tag}</span>)}</span>}
             </label>
 
-            <div className="privacy-note"><span className="lock-icon">⌑</span> Videos are uploaded as <strong>Private</strong>. Change visibility on YouTube when you’re ready.</div>
+            <div className="privacy-note">Upload visibility: <strong>Private</strong></div>
 
             {error && <div className="message error-message" role="alert">{error}</div>}
-            {videoId && <div className="message success-message">Uploaded! <a href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noreferrer">Open video on YouTube ↗</a></div>}
+            {videoId && <div className="message success-message">Upload complete. <a href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noreferrer">Open on YouTube</a></div>}
+            {exportPath && <div className="message success-message" title={exportPath}>Export complete: {exportPath}</div>}
 
-            <button className="submit-button" type="submit" disabled={busy || !youtube.connected}>
-              {busy ? 'WORKING…' : 'CREATE & UPLOAD'}
-              {!busy && <span>↗</span>}
-            </button>
+            <div className="action-buttons">
+              <button className="export-button" type="button" onClick={() => void exportFile()} disabled={busy || !audio || !image}>
+                EXPORT MP4
+              </button>
+              <button className="submit-button" type="submit" disabled={busy || !youtube.connected}>
+                {busy ? 'WORKING…' : 'UPLOAD VIDEO'}
+              </button>
+            </div>
           </form>
         </section>
 
         <aside className="side-panel">
           <section className="account-card">
             <div className="section-heading compact-heading">
-              <div><span className="step-number">02</span><h2>YouTube account</h2></div>
+              <h2>YouTube account</h2>
             </div>
             {youtube.connected ? (
               <div className="connected-state">
-                <div className="account-avatar">▶</div>
                 <div className="account-copy"><strong>{youtube.channelTitle || 'YouTube channel'}</strong><span>Connected to YouTube</span></div>
                 <button className="text-button" type="button" onClick={() => void disconnect()} disabled={busy}>Disconnect</button>
               </div>
             ) : (
               <>
-                <p className="account-description">Connect your Google account to upload directly to your channel.</p>
                 <label className="field client-field">
                   <span className="field-label">GOOGLE OAUTH CLIENT ID</span>
                   <input value={clientId} onChange={(event) => setClientId(event.target.value)} placeholder="…apps.googleusercontent.com" disabled={busy} />
                 </label>
                 <button className="connect-button" type="button" onClick={() => void connect()} disabled={busy || !clientId.trim()}>
-                  CONNECT YOUTUBE <span>↗</span>
+                  CONNECT
                 </button>
-                <p className="setup-hint">Create a Desktop OAuth client in Google Cloud. Your credentials stay on this computer.</p>
+                <p className="setup-hint">Requires a Desktop OAuth client in Google Cloud.</p>
               </>
             )}
           </section>
 
-          <section className="preview-card">
-            <div className="preview-head"><span>PREVIEW</span><span className="preview-dot" /></div>
-            <div className={`preview-art ${image ? 'preview-active' : ''}`}>
-              <div className="orbit orbit-one" /><div className="orbit orbit-two" />
-              <div className="preview-disc"><div className="disc-center"><span className="brand-mark"><span /><span /><span /><span /></span></div></div>
-              {image?.name.toLowerCase().endsWith('.gif') && <span className="gif-pill">GIF LOOP</span>}
-              <div className="sound-bars"><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /></div>
-            </div>
-            <div className="preview-meta">
-              <span className="preview-track">{title || 'Your track title'}</span>
-              <span className="preview-format">{audio ? audio.name : 'AUDIO + ARTWORK'}</span>
-            </div>
+          <section className="output-card">
+            <h2>Output</h2>
+            <dl>
+              <div><dt>Format</dt><dd>MP4</dd></div>
+              <div><dt>GIF image</dt><dd>Loops to audio length</dd></div>
+              <div><dt>Visibility</dt><dd>Private</dd></div>
+            </dl>
           </section>
 
-          {isUploading && (
+          {isWorking && (
             <section className="progress-card" aria-live="polite">
               <div className="progress-top">
                 <span className="loader-ring" />
-                <div><strong>{progress.message}</strong><span>{progress.phase === 'converting' ? 'Your GIF will loop for the full track' : 'This can take a little while'}</span></div>
+                <div>
+                  <strong>{progress.message}</strong>
+                  <span>{progress.phase === 'converting'
+                    ? image?.name.toLowerCase().endsWith('.gif') ? 'Looping GIF to audio duration' : 'Converting audio and image to MP4'
+                    : 'Uploading video as Private'}</span>
+                </div>
                 {progress.percent !== null && <b>{progress.percent}%</b>}
               </div>
               <div className="progress-track"><span style={{ width: `${progress.percent ?? 30}%` }} /></div>
             </section>
           )}
-
-          <div className="local-note"><span>◉</span><p><strong>Private by design</strong><br />Files are processed locally. Only the finished video is sent to YouTube.</p></div>
         </aside>
       </div>
-      <footer><span>TUNES FOR YOU</span><span>MADE FOR YOUR MUSIC, NOT THE CLOUD</span></footer>
     </main>
   )
 }
